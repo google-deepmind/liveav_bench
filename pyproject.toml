@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=64.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "liveav_bench"
+version = "0.1.0"
+description = "LiveAV-Bench: an audio-visual full-duplex benchmark for live assistants that watch video and talk."
+readme = "README.md"
+authors = [{name = "Google DeepMind", email = "noreply@google.com"}]
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+homepage = "https://github.com/google-deepmind/liveav_bench"
+
+[project.scripts]
+liveav_bench = "liveav_bench.cli:main"
+
+[project.optional-dependencies]
+# Video frame extraction uses a user-installed ffmpeg CLI (LIVEAV_BENCH_FFMPEG
+# or PATH) and is not included in any extra.
+
+# Gemini Live streaming, rollout audio transcription, and autorater judging.
+gemini = [
+    "google-genai>=3.1.0",
+    "websockets>=13.0",
+]
+# WebSocket-based realtime clients (Gemini Live Interactions, OpenAI Realtime,
+# Qwen-Omni Realtime).
+realtime = [
+    "websockets>=13.0",
+]
+# Silero v6 ONNX model-audio VAD for official rating.
+vad = [
+    "numpy>=1.24.0",
+    "onnxruntime>=1.16.1",
+    "silero-vad>=6.2.0,<6.3.0",
+]
+dev = [
+    "absl-py>=2.0.0",
+    "pytest>=7.4.0",
+]
+
+[tool.setuptools]
+packages = [
+    "liveav_bench",
+    "liveav_bench.autorater",
+    "liveav_bench.clients",
+    "liveav_bench.metrics",
+]
+
+[tool.setuptools.package-dir]
+"liveav_bench" = "."
+"liveav_bench.autorater" = "autorater"
+"liveav_bench.clients" = "clients"
+"liveav_bench.metrics" = "metrics"
+
+[tool.setuptools.package-data]
+"liveav_bench.autorater" = ["prompts/*.md"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*_test.py", "conftest.py", "test_utils.py"]
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib"]
