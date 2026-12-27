@@ -757,16 +757,19 @@ async def run_rating(
   return summary
 
 
-def _saved_metadata(
-    key: str,
-    existing_summary: Mapping[str, Any] | None,
-    tape_ratings: Sequence[Mapping[str, Any]],
+def _shared_metadata(
+    key: str, ratings: Sequence[Mapping[str, Any]]
 ) -> Mapping[str, Any] | None:
-  """Returns the `key` object of the summary, else of the first rating."""
-  for source in (existing_summary, *tape_ratings[:1]):
-    if source is not None and isinstance(source.get(key), Mapping):
-      return source[key]
-  return None
+  """Returns the common setting or rejects a misleading single summary."""
+  first = ratings[0]
+  value = first.get(key)
+  for other in ratings[1:]:
+    if other.get(key) != value:
+      raise validation.FormatError(
+          f"Ratings for {first['tape_id']!r} and {other['tape_id']!r} have"
+          f" different {key} settings. Select tapes with matching settings."
+      )
+  return value
 
 
 def score_ratings_dir(
@@ -774,10 +777,9 @@ def score_ratings_dir(
 ) -> dict[str, Any]:
   """Recomputes `summary.json` offline from saved per-tape rating files.
 
-  Validates `ratings_dir` via `validation.validate_ratings_dir` before reading
-  `<ratings_dir>/ratings/<tape_id>.json` files, making zero LLM API calls and
-  preserving non-secret `judge` metadata and any `model_vad` metadata (from
-  `summary.json`, else from the first rating).
+  Validates the ratings directory and makes no LLM API calls. Takes `judge`
+  and optional `model_vad` settings from the selected completed ratings, or
+  from all selected ratings if none completed.
 
   Args:
     ratings_dir: Directory produced by `run_rating`.
@@ -790,14 +792,15 @@ def score_ratings_dir(
   Raises:
     NotADirectoryError: If `ratings_dir` is not an existing directory.
     validation.FormatError: If `ratings_dir` or any selected rating file is
-      missing or invalid.
+      missing or invalid, or the settings for the summary disagree.
   """
-  tape_ratings, existing_summary = validation.load_ratings_dir(
-      ratings_dir, tape_ids
-  )
-
-  judge_meta = _saved_metadata("judge", existing_summary, tape_ratings)
-  vad_meta = _saved_metadata("model_vad", existing_summary, tape_ratings)
+  tape_ratings, _ = validation.load_ratings_dir(ratings_dir, tape_ids)
+  # summary.json describes the last run, which may cover different tapes.
+  # Failed tapes contribute no scores. Keep their metadata if all failed.
+  completed = [r for r in tape_ratings if r["status"] == "completed"]
+  sources = completed or tape_ratings
+  judge_meta = _shared_metadata("judge", sources)
+  vad_meta = _shared_metadata("model_vad", sources)
 
   return {
       "format_version": schemas.FORMAT_VERSION,
