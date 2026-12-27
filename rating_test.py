@@ -1299,6 +1299,30 @@ class RunRatingAndScoreDirTest(parameterized.TestCase):
     self.assertEqual(subset["counts"]["num_rollouts_scored"], 1)
     self.assertEqual(subset["judge"], initial["judge"])
 
+  def test_score_uses_selected_judge_after_another_run(self):
+    tapes_dir = self.create_tempdir("tapes").full_path
+    rollouts_dir = self.create_tempdir("rollouts").full_path
+    out_dir = self.create_tempdir("out").full_path
+
+    def rate(tape_id, model):
+      tape = _make_tape_and_rollout(tapes_dir, rollouts_dir, tape_id)
+      return asyncio.run(
+          rating.run_rating(
+              [tape], rollouts_dir, out_dir, judge_lib.MockJudge(model=model)
+          )
+      )
+
+    first = rate("0001_one", "first")
+    second = rate("0002_two", "second")
+    self.assertEqual(
+        rating.score_ratings_dir(out_dir, tape_ids=["0001_one"]), first
+    )
+    self.assertEqual(
+        rating.score_ratings_dir(out_dir, tape_ids=["0002_two"]), second
+    )
+    with self.assertRaisesRegex(validation.FormatError, "judge"):
+      rating.score_ratings_dir(out_dir)
+
   def test_score_ratings_dir_raises_not_a_directory_when_missing(self):
     missing = os.path.join(self.create_tempdir("root").full_path, "nope")
     with self.assertRaises(NotADirectoryError):
@@ -1581,6 +1605,34 @@ class ModelVadRatingTest(parameterized.TestCase):
     self.assertEqual(rating.score_ratings_dir(self.out_dir), summary)
     os.remove(os.path.join(self.out_dir, schemas.SUMMARY_FILENAME))
     self.assertEqual(rating.score_ratings_dir(self.out_dir), summary)
+
+  def test_score_does_not_inherit_another_tapes_model_vad(self):
+    plain, _ = self._run_rating([self._tape("0001_plain")], None)
+    self._run_rating([self._tape("0002_energy")], vad_lib.EnergyModelVad())
+
+    self.assertEqual(
+        rating.score_ratings_dir(self.out_dir, tape_ids=["0001_plain"]), plain
+    )
+    os.remove(os.path.join(self.out_dir, schemas.SUMMARY_FILENAME))
+    with self.assertRaisesRegex(validation.FormatError, "model_vad"):
+      rating.score_ratings_dir(self.out_dir)
+
+  def test_score_uses_completed_tapes_model_vad(self):
+    failed = self._tape("0001_failed")
+    test_utils.write_json(
+        os.path.join(self.rollouts_dir, "0001_failed", schemas.ERROR_FILENAME),
+        {"error": "network reset"},
+    )
+    failed_summary, _ = self._run_rating([failed], None)
+    self._run_rating([self._tape("0002_ok")], vad_lib.EnergyModelVad())
+
+    summary = rating.score_ratings_dir(self.out_dir)
+    self.assertEqual(
+        rating.score_ratings_dir(self.out_dir, tape_ids=["0001_failed"]),
+        failed_summary,
+    )
+    self.assertIn("0001_failed", summary["failed_tapes"])
+    self.assertEqual(summary["model_vad"], _energy_model_vad())
 
   def test_run_rating_without_model_vad_saves_no_model_vad(self):
     summary, _ = self._run_rating([self._tape("0001_plain")], None)

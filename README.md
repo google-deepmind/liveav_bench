@@ -207,7 +207,9 @@ liveav_bench score --ratings_dir=ratings/candidate \
 
 Re-aggregates metrics, the 0-100 scorecard, and bootstrap confidence intervals
 from saved per-tape ratings using only the Python standard library and zero API
-calls.
+calls. For a single run, `score` takes the judge and model-audio VAD settings
+from the selected completed ratings (all selected ratings if none completed).
+If these settings differ, use `--tapes` to score each group separately.
 
 ### Reading tapes and ratings from Python
 
