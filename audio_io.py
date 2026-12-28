@@ -93,7 +93,7 @@ def read_pcm16(
     An `array.array("h")` of samples.
 
   Raises:
-    ValueError: If the file is not mono 16-bit PCM.
+    ValueError: If the file is not mono 16-bit PCM or the span is truncated.
   """
   info = read_wav_info(path)
   if info.channels != 1 or info.sample_width != _SAMPLE_WIDTH_BYTES:
@@ -107,6 +107,11 @@ def read_pcm16(
   with wave.open(path, "rb") as f:
     f.setpos(first)
     raw = f.readframes(last - first)
+  if len(raw) != (last - first) * _SAMPLE_WIDTH_BYTES:
+    raise ValueError(
+        f"{os.path.basename(path)} has truncated PCM data in frames"
+        f" [{first}, {last})."
+    )
   samples = array.array("h")
   samples.frombytes(raw)
   if sys.byteorder == "big":  # WAV samples are little-endian.

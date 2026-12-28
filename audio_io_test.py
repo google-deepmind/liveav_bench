@@ -78,6 +78,14 @@ class ReadPcm16Test(absltest.TestCase):
     self.assertLen(audio_io.read_pcm16(self.path, 0.999, 5.0), 16)
     self.assertEmpty(audio_io.read_pcm16(self.path, 2.0, 3.0))
 
+  def test_rejects_truncated_window_but_can_still_read_prefix(self):
+    with open(self.path, "r+b") as f:
+      f.truncate(os.path.getsize(self.path) - 2)
+    prefix = audio_io.read_pcm16(self.path, 0, 2 / _SAMPLE_RATE)
+    self.assertEqual(list(prefix), [0, 1])
+    with self.assertRaisesRegex(ValueError, "truncated"):
+      audio_io.window_dbfs(self.path, 1 - 1 / _SAMPLE_RATE, 1)
+
   def test_rejects_stereo(self):
     path = os.path.join(self.create_tempdir().full_path, "stereo.wav")
     import wave  # pylint: disable=g-import-not-at-top
