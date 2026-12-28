@@ -47,7 +47,8 @@ _UNCLOSED_THOUGHT_RE = re.compile(r"<thought>.*$", re.DOTALL | re.IGNORECASE)
 _FENCED_JSON_RE = re.compile(
     r"```(?:json)?\s*\n?(.*?)\s*```", re.DOTALL | re.IGNORECASE
 )
-_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
+# Consume complete strings before considering commas outside them.
+_STRING_OR_TRAILING_COMMA_RE = re.compile(r'"(?:[^"\\]|\\.)*"|,\s*(?=[}\]])')
 _SPAN_RE = re.compile(
     r"^\s*(\d+):(\d{1,2}(?:\.\d+)?)\s*-\s*(\d+):(\d{1,2}(?:\.\d+)?)\s*$"
 )
@@ -119,7 +120,9 @@ def _loads_object(candidate: str) -> dict[str, Any]:
   try:
     parsed = json.loads(candidate, strict=False)
   except json.JSONDecodeError:
-    sanitized = _TRAILING_COMMA_RE.sub(r"\1", candidate)
+    sanitized = _STRING_OR_TRAILING_COMMA_RE.sub(
+        lambda m: m[0] if m[0].startswith('"') else "", candidate
+    )
     try:
       parsed = json.loads(sanitized, strict=False)
     except json.JSONDecodeError as e:

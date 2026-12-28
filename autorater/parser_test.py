@@ -32,6 +32,12 @@ class ParseLlmJsonTest(parameterized.TestCase):
     parsed = parser.parse_llm_json('{"score": 5, "reasoning": "exact match"}')
     self.assertEqual(parsed, {'score': 5, 'reasoning': 'exact match'})
 
+  def test_trailing_comma_repair_preserves_quoted_punctuation(self) -> None:
+    raw = r'{"notes": ["keep , ]", "quoted \"comma, }\"",], "score": 3,}'
+    parsed = parser.parse_llm_json(raw)
+    self.assertEqual(parsed['notes'], ['keep , ]', 'quoted "comma, }"'])
+    self.assertEqual(parsed['score'], 3)
+
   def test_strips_thought_blocks_containing_decoy_json(self) -> None:
     raw = (
         '<thought>Draft: {"score": 1, "reasoning": "wrong draft"}</thought>\n'
